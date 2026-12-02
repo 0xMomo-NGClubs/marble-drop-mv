@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小球坠落</title>
+<link rel="icon" href="data:,">
+<style>
+  /* 随技能带的手写体（站酷快乐体，OFL 协议）：没有翩翩体 / 娃娃体的系统（Windows、Linux）用它写墙上的字 */
+  @font-face { font-family: "BallHand"; src: url("lib/fonts/ZCOOLKuaiLe-Regular.ttf") format("truetype"); font-display: block; }
+  html, body { margin: 0; height: 100%; background: #1b1b1d; overflow: hidden; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; }
+  #wrap { position: relative; margin: 0 auto; }
+  body.capture #wrap { margin: 0; }
+  canvas { display: block; }
+  #hud { position: fixed; left: 0; right: 0; bottom: 14px; text-align: center; color: #fff; font-size: 14px; text-shadow: 0 1px 3px #000; pointer-events: none; }
+  #go { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 22px; background: rgba(0,0,0,.35); cursor: pointer; }
+  body.capture #hud, body.capture #go { display: none; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<div id="wrap"><canvas id="stage"></canvas></div>
+<div id="hud"></div>
+<div id="go">点一下开始播放</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

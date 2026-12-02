@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>道具一览</title>
+<link rel="icon" href="data:,">
+<style>
+  @font-face { font-family: "BallHand"; src: url("lib/fonts/ZCOOLKuaiLe-Regular.ttf") format("truetype"); font-display: block; }
+  html, body { margin: 0; background: #e4dcd2; overflow: hidden; }
+  #wrap { position: relative; }
+  canvas { display: block; }
+  .lab { position: absolute; transform: translate(-50%, 0); font: 600 19px "PingFang SC", "Microsoft YaHei", sans-serif; color: #4a4038; white-space: nowrap; text-align: center; line-height: 1.25; }
+  .lab small { display: block; font-weight: 400; font-size: 14px; color: #8a7d70; }
+  h1 { position: absolute; left: 28px; top: 14px; margin: 0; font: 700 30px "PingFang SC", "Microsoft YaHei", sans-serif; color: #4a4038; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<div id="wrap"><canvas id="stage"></canvas></div>
+<script type="module" src="js/gallery.js"></script>
+</body>
+</html>

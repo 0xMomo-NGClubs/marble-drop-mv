@@ -1,0 +1,11 @@
+{
+ "bar": {"zh": "木琴键", "kind": "板"}, "tile": {"zh": "发光玻璃砖", "kind": "板"}, "book": {"zh": "书", "kind": "板"}, "drum": {"zh": "小鼓", "kind": "板"},
+ "piano": {"zh": "钢琴键", "kind": "板"}, "cassette": {"zh": "磁带", "kind": "板"}, "cymbal": {"zh": "镲片", "kind": "板"}, "donut": {"zh": "甜甜圈", "kind": "板"},
+ "macaron": {"zh": "马卡龙", "kind": "板"}, "lotus": {"zh": "荷叶", "kind": "板"}, "keycap": {"zh": "键帽", "kind": "板"}, "tamb": {"zh": "铃鼓", "kind": "板"},
+ "flower": {"zh": "花", "kind": "圆"}, "cloud": {"zh": "云", "kind": "圆"}, "umbrella": {"zh": "雨伞", "kind": "圆"}, "sun": {"zh": "笑脸太阳", "kind": "圆"},
+ "heart": {"zh": "爱心", "kind": "圆"}, "star": {"zh": "星星", "kind": "圆"}, "bell": {"zh": "铃碗", "kind": "圆"}, "mushroom": {"zh": "蘑菇", "kind": "圆"},
+ "note": {"zh": "音符", "kind": "圆"}, "vinyl": {"zh": "黑胶唱片", "kind": "圆"}, "moon": {"zh": "月牙", "kind": "圆"}, "cat": {"zh": "猫猫头", "kind": "圆"},
+ "bear": {"zh": "小熊头", "kind": "圆"}, "bunny": {"zh": "兔兔头", "kind": "圆"}, "duck": {"zh": "小黄鸭", "kind": "圆"}, "balloon": {"zh": "气球", "kind": "圆"},
+ "lollipop": {"zh": "棒棒糖", "kind": "圆"}, "strawberry": {"zh": "草莓", "kind": "圆"}, "lantern": {"zh": "灯笼", "kind": "圆"}, "planet": {"zh": "土星", "kind": "圆"},
+ "snowflake": {"zh": "雪花", "kind": "圆"}, "leaf": {"zh": "叶子", "kind": "圆"}, "fish": {"zh": "小鱼", "kind": "圆"}, "mic": {"zh": "麦克风", "kind": "圆"}
+}

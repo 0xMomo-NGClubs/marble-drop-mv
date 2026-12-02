@@ -1,0 +1,256 @@
+{
+ "title": "晴天",
+ "artist": "周杰伦",
+ "audio": "晴天.mp3",
+ "seed": 1,
+ "lead": 2.2,
+ "auto": true,
+ "ball": {
+  "color": "#2f7df6"
+ },
+ "sections": [
+  {
+   "t": 0.0,
+   "name": "前奏（music）",
+   "prop": "bar",
+   "wall": "#ece3d6",
+   "light": 1.0,
+   "fx": "note",
+   "fxAmt": 0.6,
+   "stickers": [
+    "music"
+   ]
+  },
+  {
+   "t": 28.79,
+   "name": "故事的小黄花 从出生那年就飘着 （toys）",
+   "prop": "balloon",
+   "wall": "#f5ead0",
+   "light": 1.05,
+   "fx": "bubble",
+   "fxAmt": 0.6,
+   "stickers": [
+    "toys"
+   ],
+   "rail": true
+  },
+  {
+   "t": 42.36,
+   "name": "Re So So Si Do S（sunny）",
+   "prop": "sun",
+   "wall": "#f4ecd2",
+   "light": 1.08,
+   "fx": "petal",
+   "fxAmt": 0.9,
+   "stickers": [
+    "sunny"
+   ]
+  },
+  {
+   "t": 56.38,
+   "name": "为你翘课的那一天 花落的那一天 （campus）",
+   "prop": "book",
+   "wall": "#cfd6de",
+   "light": 0.85,
+   "fx": "rain",
+   "fxAmt": 1.0,
+   "stickers": [
+    "campus"
+   ]
+  },
+  {
+   "t": 69.5,
+   "name": "没想到失去的勇气我还留着 好想再（heartbreak）",
+   "prop": "cloud",
+   "wall": "#cfd6de",
+   "light": 0.85,
+   "fx": "rain",
+   "fxAmt": 0.5,
+   "stickers": [
+    "heartbreak"
+   ]
+  },
+  {
+   "t": 84.39,
+   "name": "刮风这天 我试过握着你手 但偏偏（rain）",
+   "prop": "umbrella",
+   "wall": "#cfd6de",
+   "light": 0.85,
+   "fx": "rain",
+   "fxAmt": 1.0,
+   "stickers": [
+    "rain"
+   ]
+  },
+  {
+   "t": 98.4,
+   "name": "还要多久 我才能在你身边? 等到（sunny）",
+   "prop": "flower",
+   "wall": "#f4ecd2",
+   "light": 1.08,
+   "fx": "spark",
+   "fxAmt": 0.7,
+   "stickers": [
+    "sunny"
+   ]
+  },
+  {
+   "t": 112.42,
+   "name": "从前从前 有个人爱你很久 但偏偏（toys）",
+   "prop": "lollipop",
+   "wall": "#f5ead0",
+   "light": 1.05,
+   "fx": "wind",
+   "fxAmt": 0.8,
+   "stickers": [
+    "toys"
+   ]
+  },
+  {
+   "t": 126.42,
+   "name": "好不容易又能再多爱一天（love）",
+   "prop": "heart",
+   "wall": "#f6e1e4",
+   "light": 1.04,
+   "fx": "heart",
+   "fxAmt": 0.7,
+   "stickers": [
+    "love"
+   ]
+  },
+  {
+   "t": 132.98,
+   "name": "但故事的最后 你好像还是说了拜拜（rain）",
+   "prop": "cloud",
+   "wall": "#cfd6de",
+   "light": 0.85,
+   "fx": "rain",
+   "fxAmt": 1.0,
+   "stickers": [
+    "rain"
+   ]
+  },
+  {
+   "t": 141.75,
+   "name": "间奏（music）",
+   "prop": "piano",
+   "wall": "#ece3d6",
+   "light": 1.0,
+   "fx": "note",
+   "fxAmt": 0.6,
+   "stickers": [
+    "music"
+   ],
+   "rail": true
+  },
+  {
+   "t": 154.42,
+   "name": "为你翘课的那一天 花落的那一天 （campus）",
+   "prop": "book",
+   "wall": "#cfd6de",
+   "light": 0.85,
+   "fx": "rain",
+   "fxAmt": 1.0,
+   "stickers": [
+    "campus"
+   ]
+  },
+  {
+   "t": 167.57,
+   "name": "没想到失去的勇气我还留着 耶 好（heartbreak）",
+   "prop": "umbrella",
+   "wall": "#cfd6de",
+   "light": 0.85,
+   "fx": "rain",
+   "fxAmt": 0.5,
+   "stickers": [
+    "heartbreak"
+   ]
+  },
+  {
+   "t": 182.45,
+   "name": "刮风这天 我试过握着你手 但偏偏（rain）",
+   "prop": "umbrella",
+   "wall": "#cfd6de",
+   "light": 0.85,
+   "fx": "rain",
+   "fxAmt": 1.0,
+   "stickers": [
+    "rain"
+   ]
+  },
+  {
+   "t": 196.47,
+   "name": "还要多久 我才能在你身边? 等到（sunny）",
+   "prop": "flower",
+   "wall": "#f4ecd2",
+   "light": 1.08,
+   "fx": "spark",
+   "fxAmt": 0.7,
+   "stickers": [
+    "sunny"
+   ]
+  },
+  {
+   "t": 210.47,
+   "name": "从前从前 有个人爱你很久 但偏偏（toys）",
+   "prop": "lollipop",
+   "wall": "#f5ead0",
+   "light": 1.05,
+   "fx": "wind",
+   "fxAmt": 0.8,
+   "stickers": [
+    "toys"
+   ]
+  },
+  {
+   "t": 224.47,
+   "name": "好不容易又能再多爱一天（love）",
+   "prop": "heart",
+   "wall": "#f6e1e4",
+   "light": 1.04,
+   "fx": "heart",
+   "fxAmt": 0.7,
+   "stickers": [
+    "love"
+   ]
+  },
+  {
+   "t": 231.04,
+   "name": "但故事的最后 你好像还是说了拜拜（rain）",
+   "prop": "cloud",
+   "wall": "#cfd6de",
+   "light": 0.85,
+   "fx": "rain",
+   "fxAmt": 1.0,
+   "stickers": [
+    "rain"
+   ]
+  },
+  {
+   "t": 245.05,
+   "name": "还要多久 我才能在你身边? 等到（sunny）",
+   "prop": "flower",
+   "wall": "#cfd6de",
+   "light": 0.85,
+   "fx": "rain",
+   "fxAmt": 1.0,
+   "stickers": [
+    "sunny"
+   ]
+  },
+  {
+   "t": 259.06,
+   "name": "好不容易又能再多爱一天 但故事的（love）",
+   "prop": "balloon",
+   "wall": "#f6e1e4",
+   "light": 1.04,
+   "fx": "heart",
+   "fxAmt": 0.7,
+   "stickers": [
+    "love"
+   ]
+  }
+ ],
+ "stickerSets": {}
+}
