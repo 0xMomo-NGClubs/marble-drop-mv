@@ -13,6 +13,16 @@
 
 **不需要语音识别模型，也不需要图片生成模型。** 只要 Python、ffmpeg、Node 和一个 Chrome / Edge 浏览器，macOS / Windows / Linux 都能跑。
 
+## 用 Agent 一句话安装和使用
+
+Claude Code、Codex、Cursor、Devin 这类 AI Agent 都可以帮你装好。把下面这段话原样发给你的 Agent：
+
+```text
+请把 https://github.com/GordenSun/marble-drop-mv 安装成你的技能（Skill）：克隆到你的技能目录，命名为「小球坠落通用版」，在 scripts/ 里跑 npm install，再跑 python3 scripts/doctor.py，把缺的依赖装好。以后我发歌给你，就按仓库里 SKILL.md 的步骤做成小球坠落视频。
+```
+
+装好以后，在 Agent 里发一个音频文件（mp3 / wav / m4a），再加一句「把这首歌做成小球坠落视频，歌名 XXX，歌手 XXX」，它就会做成小球坠落视频，把成片和封面发给你。
+
 ## 演示
 
 周杰伦《爱在西元前》，默认参数一条命令做出来的（没装人声分离模型，M3 Max 上全程 136 秒）：
