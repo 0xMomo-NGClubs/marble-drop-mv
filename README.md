@@ -252,3 +252,4 @@ cd <上面的目录>/scripts && npm install
 [MIT](LICENSE)
 
 第三方：[three.js](https://threejs.org/)（MIT，`engine/vendor/THREE-LICENSE`）、[站酷快乐体](https://fonts.google.com/specimen/ZCOOL+KuaiLe)（SIL OFL 1.1，`assets/fonts/OFL.txt`）、[playwright-core](https://github.com/microsoft/playwright)（Apache-2.0，npm 安装）、[Demucs](https://github.com/facebookresearch/demucs)（MIT，可选安装）。
+- 感谢 [LinuxDO](https://linux.do) 社区的支持
