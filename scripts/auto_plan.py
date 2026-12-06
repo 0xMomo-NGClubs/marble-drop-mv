@@ -17,6 +17,17 @@ import argparse, json, re, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import palette as pal_mod
+
+# 主题 → 所属 OKLCH 墙色槽位（用于 --cover 封面配色映射）
+THEME_WALL_SLOT = {
+    'music': 'warm', 'home': 'warm', 'guofeng': 'warm', 'campus': 'warm', 'autumn': 'warm',
+    'sunny': 'peach', 'love': 'peach', 'food': 'peach', 'toys': 'peach', 'animals': 'peach', 'spring': 'peach',
+    'rain': 'cool', 'heartbreak': 'cool', 'sea': 'cool', 'winter': 'cool', 'travel': 'cool', 'city': 'cool',
+    'night': 'night', 'dream': 'night', 'stage': 'night',
+}
 
 # 主题 → 道具（轮着用，"pic:…" 是图片立牌）、墙色、光线、氛围
 THEMES = {
@@ -61,6 +72,10 @@ def main():
     ap.add_argument('--themes', default='', help='只在这几个主题里挑（逗号分隔），比如 love,night,rain')
     ap.add_argument('--seed', type=int, default=0, help='换一种道具轮换顺序 / 换一面墙')
     ap.add_argument('--bars', type=int, default=8, help='纯音乐：每多少小节一段')
+    ap.add_argument('--cover', default='', help='专辑封面图片：提取 OKLCH 护眼配色覆盖墙色与道具色盘')
+    ap.add_argument('--mode', default='pastel', choices=['pastel', 'dark'], help='配色明暗模式：pastel 浅色纸墙（默认）/ dark 丝绒暗黑夜色')
+    ap.add_argument('--hit-style', default='flash', choices=['flash', 'awaken'], help='道具受击表现：flash 瞬时闪光（默认）/ awaken 永久觉醒点亮')
+    ap.add_argument('--hit-light', action='store_true', help='开启碰撞动态彩色 3D PointLight 照墙')
     ap.add_argument('--force', action='store_true', help='plan.json 已经手改过也重写')
     a = ap.parse_args()
     proj = Path(a.project).resolve()
@@ -152,6 +167,17 @@ def main():
                 n_fb += 1
         s['theme'] = memo[key]
 
+    cover_pal = None
+    if a.cover:
+        cpath = Path(a.cover).expanduser().resolve()
+        if cpath.exists():
+            cover_pal = pal_mod.build_palette(cpath, mode=a.mode)
+            (proj / 'work' / 'palette.json').write_text(json.dumps(cover_pal, ensure_ascii=False, indent=2), encoding='utf-8')
+            pal_mod.save_preview_card(cover_pal, proj / 'work' / 'palette_preview.png')
+            print(f'封面 OKLCH 配色（{a.mode}）：墙色 {cover_pal["walls"]} → work/palette_preview.png')
+        else:
+            print(f'警告：找不到封面图 {cpath}，改用内置主题配色')
+
     # 3. 搭配
     used, last_prop, pmemo, n_inst = {}, None, {}, a.seed
     sections = []
@@ -180,8 +206,24 @@ def main():
         wall, light = th['wall'], th['light']
         if isinstance(fx, str) and ('rain' in fx or fx == 'storm'):
             wall, light = '#cfd6de', 0.85
+        if cover_pal:
+            slot = THEME_WALL_SLOT.get(s['theme'], 'warm')
+            if isinstance(fx, str) and ('rain' in fx or fx == 'storm'):
+                slot = 'cool'
+            wall = cover_pal['walls'][slot]
+        elif a.mode == 'dark':
+            wall = pal_mod.dark_wall_for(wall)
+        if a.mode == 'dark':
+            light = round(min(1.05, max(0.88, light)), 2)
         name = s.get('name') or re.sub(r'\s+', ' ', s['raw'])[:16]
         sec = {'t': s['t'], 'name': f'{name}（{s["theme"]}）', 'prop': prop, 'wall': wall, 'light': light, 'fx': fx, 'fxAmt': amt, 'stickers': [s['theme']]}
+        if cover_pal:
+            # 轮换封面提取出的 OKLCH 协调道具色盘（避开自带固定色的太阳/白云）
+            if prop not in ('sun', 'cloud', 'cymbal', 'lotus') and not str(prop).startswith('pic:'):
+                acc = cover_pal['accents']
+                rot = n % len(acc)
+                sec['palette'] = acc[rot:] + acc[:rot]
+            sec['accent'] = cover_pal['highlighters'][n % len(cover_pal['highlighters'])]
         # 轨道只放在大段落的开头：前面隔了一段没人声的（主歌、副歌进来），或者间奏 / 尾奏；两条轨道至少隔 20 秒
         prev_rail = max((x['t'] for x in sections if x.get('rail')), default=-99)
         if n > 0 and s['t'] - prev_rail >= 20 and (s.get('after_gap') or not s['vocal']):
@@ -194,7 +236,20 @@ def main():
     if a.seed:
         plan['seed'] = a.seed
     plan.setdefault('lead', 2.2)
-    plan['ball'] = {'color': BALLS[a.seed % len(BALLS)]}
+    plan['ball'] = {'color': cover_pal['ball'] if cover_pal else BALLS[a.seed % len(BALLS)]}
+    if a.mode == 'dark':
+        plan['themeMode'] = 'dark'
+        plan['wall'] = sections[0]['wall'] if sections else '#242333'
+    else:
+        plan.pop('themeMode', None)
+    if a.hit_style == 'awaken':
+        plan['hitStyle'] = 'awaken'
+    else:
+        plan.pop('hitStyle', None)
+    if a.hit_light or a.hit_style == 'awaken' or a.mode == 'dark':
+        plan['hitLight'] = True
+    else:
+        plan.pop('hitLight', None)
     for k in ('stickerStyle', 'cover'):
         plan.pop(k, None)
     plan.setdefault('stickerSets', {})

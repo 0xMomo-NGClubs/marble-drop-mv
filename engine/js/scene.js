@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { R, ZB, PROPS, CTA_ICON, mulberry32 } from './level.js';
 import { makeProp, makeCup, sharedMaterials, setEnvMap, loadPics } from './props.js';
+import { DirectorFX } from './director_fx.js';
 
 const FOV = 30;
 const FONT = '"HanziPen SC","Wawati SC","Hannotate SC","BallHand","Kaiti SC","STKaiti","KaiTi","PingFang SC","Microsoft YaHei",sans-serif';
@@ -124,7 +125,12 @@ function ballTextures(hex) {
 
 // ---------------------------------------------------------------- 墙上的字
 
-function decalMesh(d, font, trash) {
+function isDarkHex(hex) {
+  const c = new THREE.Color(hex || '#e4dcd2');
+  return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) < 0.25;
+}
+
+function decalMesh(d, font, trash, dark = false) {
   const cta = d.kind === 'cta';
   const title = d.kind === 'title' || d.kind === 'lyric' || cta, sub = d.kind === 'sub';      // 歌词和标题一样用粗体
   const px = 160, pad = 56, lh = px * 1.24;
@@ -145,7 +151,7 @@ function decalMesh(d, font, trash) {
       // 彩色记号笔在字下面划一道
       g.save();
       g.strokeStyle = d.color || '#ffd43b';
-      g.globalAlpha = 0.62;
+      g.globalAlpha = dark ? 0.46 : 0.62;
       g.lineWidth = px * (title ? 0.34 : 0.38);
       g.lineCap = 'round';
       g.beginPath();
@@ -154,10 +160,10 @@ function decalMesh(d, font, trash) {
       g.stroke();
       g.restore();
     }
-    g.strokeStyle = 'rgba(255,255,255,.9)';
+    g.strokeStyle = dark ? 'rgba(18,18,28,.92)' : 'rgba(255,255,255,.9)';
     g.lineWidth = px * 0.11;
     g.strokeText(line, x0, cy);
-    g.fillStyle = sub ? '#6b645d' : '#3a3633';
+    g.fillStyle = dark ? (sub ? '#b8b2a8' : '#f4efe6') : (sub ? '#6b645d' : '#3a3633');
     g.fillText(line, x0, cy);
   });
   const tex = new THREE.CanvasTexture(c);
@@ -348,12 +354,24 @@ export class Stage {
       scene.add(m);
       return m;
     });
+    // 碰撞动态彩色 3D PointLight 池（plan.hitLight = true 时照亮墙面和周围道具）
+    this.hitLights = Array.from({ length: 4 }, () => {
+      const pl = new THREE.PointLight(0xffffff, 0, 7.5, 1.7);
+      scene.add(pl);
+      return pl;
+    });
 
-    // 歌词层：正交相机，单位是像素，画在 3D 画面之上
+    // 歌词与导演特效层：正交相机，单位是像素，画在 3D 画面之上
     this.hud = new THREE.Scene();
     this.hudCam = new THREE.OrthographicCamera(0, 1, 1, 0, -10, 10);
     this.lineCache = new Map();
     this.W = 1080; this.H = 1920;
+    this.directorFx = null;
+    this.fxCanvas = null;
+    this.fxCtx = null;
+    this.fxTex = null;
+    this.fxQuad = null;
+    this.tmpProj = new THREE.Vector3();
 
     this.view = { yaw: 0, pitch: 0, zoom: 1, dx: 0, dy: 0 };
     this.trash = [];
@@ -392,6 +410,14 @@ export class Stage {
     this.ball.add(this.ballLight);
     scene.add(this.ball);
 
+    const isDark = this.isDark = meta.themeMode === 'dark' || isDarkHex(lv.secs[0]?.wall || meta.wall);
+    this.hitStyle = meta.hitStyle || 'flash';
+    this.useHitLight = !!meta.hitLight;
+    if (isDark) {
+      this.wallMat.roughness = 0.92;
+      this.wallMat.envMapIntensity = 0.08;
+    }
+
     // 道具、轨道、小碗
     // 循环片（lv.loop）：结尾落回去的地方照搬一份“开头那一屏”——标题、轨道、挡销、头几个道具和贴纸，
     // 整体挪 (gx, gy)。副本永远是没被砸过的样子，所以最后一帧和第一帧一模一样
@@ -399,8 +425,9 @@ export class Stage {
     this.period = lv.T1 - lv.T0;
     this.cull = [];
     if (lv.pics) await loadPics(lv.pics, [...new Set(lv.hits.map(h => h.prop))]);
+    const propOpts = { awaken: this.hitStyle === 'awaken', dark: isDark };
     const addProp = (h) => {
-      const p = makeProp(h, lv.secs[h.sec].palette);
+      const p = makeProp(h, lv.secs[h.sec].palette, propOpts);
       p.theta = p.group.rotation.z;
       p.cull = { obj: p.group, x: h.x, y: h.y, r: 1.2, on: false };
       this.cull.push(p.cull);
@@ -438,7 +465,8 @@ export class Stage {
 
     // 文字
     const addDecal = (d) => {
-      const m = decalMesh(d, font, this.trash);
+      const wallHex = d.t !== undefined ? (lv.secs[lv.secAt(d.t)]?.wall || meta.wall) : (lv.secs[0]?.wall || meta.wall);
+      const m = decalMesh(d, font, this.trash, isDark || isDarkHex(wallHex));
       this.cull.push({ obj: m, x: d.x, y: d.y, r: d.hw + 1, on: false });
       return { d, m };
     };
@@ -495,6 +523,41 @@ export class Stage {
     this.wallCols = lv.secs.map(s => new THREE.Color(s.wall || meta.wall));
     // 镜头慢慢晃的三个频率；循环片取整到“整片正好晃整数个来回”，首尾才接得上
     this.sway = [0.23, 0.15, 0.19].map(w => (lp ? Math.max(1, Math.round(w * this.period / (2 * Math.PI))) * 2 * Math.PI / this.period : w));
+
+    // 可选：导演诗意特效（work/director.json）+ 单曲自定义插件（<工程目录>/custom_fx.js）
+    let customFn = null;
+    if (base && meta.hasCustomFx) {
+      try {
+        const mod = await import(/* @vite-ignore */ `${new URL(base, location.href).href}custom_fx.js`);
+        if (typeof mod.renderCustomFX === 'function') customFn = mod.renderCustomFX;
+      } catch {}
+    }
+    this.directorFx = new DirectorFX(lv.director, customFn);
+    if (this.directorFx.enabled) {
+      this.fxCanvas = document.createElement('canvas');
+      this.fxCanvas.width = this.W;
+      this.fxCanvas.height = this.H;
+      this.fxCtx = this.fxCanvas.getContext('2d');
+      this.fxTex = new THREE.CanvasTexture(this.fxCanvas);
+      this.fxTex.colorSpace = THREE.SRGBColorSpace;
+      this.fxTex.minFilter = THREE.LinearFilter;
+      const fxMat = new THREE.MeshBasicMaterial({ map: this.fxTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
+      this.fxQuad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fxMat);
+      this.fxQuad.renderOrder = 10;
+      this.fxQuad.visible = false;
+      this.hud.add(this.fxQuad);
+      this.syncFxQuad();
+    }
+  }
+
+  syncFxQuad() {
+    if (!this.fxQuad || !this.fxCanvas) return;
+    if (this.fxCanvas.width !== this.W || this.fxCanvas.height !== this.H) {
+      this.fxCanvas.width = this.W;
+      this.fxCanvas.height = this.H;
+    }
+    this.fxQuad.scale.set(this.W, this.H, 1);
+    this.fxQuad.position.set(this.W / 2, this.H / 2, -1);
   }
 
   resize(w, h, dpr = 1) {
@@ -509,6 +572,7 @@ export class Stage {
     this.boxW = Math.max(11, viewH * this.camera.aspect + 4.5);      // 氛围粒子的盒子比画面宽一圈（横屏时跟着变宽）
     this.dist = viewH / (2 * Math.tan(FOV * Math.PI / 360));
     this.camera.updateProjectionMatrix();
+    this.syncFxQuad();
   }
 
   render(t) {
@@ -577,19 +641,46 @@ export class Stage {
     // 道具反应
     const active = [];
     const iA = Math.max(0, lv.hitBefore(t - 1.7) + 1), iB = hi;
-    for (const p of this.props) {
-      if (p.live && (p.hit.id < iA || p.hit.id > iB)) { p.update(100, t); p.live = false; }
+    if (this.hitStyle === 'awaken') {
+      // 永久觉醒模式：画面内所有道具按纯函数 (t - h.t, t) 更新；副本 ghosts 恒为 -1（未击休眠态，保证无缝循环）
+      for (const p of this.props) {
+        if (!p.cull.on) continue;
+        const age = t - p.hit.t;
+        p.update(age, t);
+        if (age >= 0 && age < 1.1) active.push({ p, age });
+      }
+      for (const p of this.ghosts) {
+        if (p.cull.on) p.update(-1, t - this.period);
+      }
+    } else {
+      for (const p of this.props) {
+        if (p.live && (p.hit.id < iA || p.hit.id > iB)) { p.update(100, t); p.live = false; }
+      }
+      for (let i = iA; i <= iB; i++) {
+        const p = this.props[i], age = t - p.hit.t;
+        p.update(age, t);
+        p.live = true;
+        if (age < 1.1) active.push({ p, age });
+      }
+      // 太阳这类会一直慢慢转的道具：在画面附近的都跟着 t 转（副本按“下一圈的时间”转，和第一帧对得上）
+      for (const p of this.props) if (p.cull.on && !p.live && p.hit.prop === 'sun') p.update(100, t);
+      for (const p of this.ghosts) if (p.cull.on && p.hit.prop === 'sun') p.update(100, t - this.period);
     }
-    for (let i = iA; i <= iB; i++) {
-      const p = this.props[i], age = t - p.hit.t;
-      p.update(age, t);
-      p.live = true;
-      if (age < 1.1) active.push({ p, age });
-    }
-    // 太阳这类会一直慢慢转的道具：在画面附近的都跟着 t 转（副本按“下一圈的时间”转，和第一帧对得上）
-    for (const p of this.props) if (p.cull.on && !p.live && p.hit.prop === 'sun') p.update(100, t);
-    for (const p of this.ghosts) if (p.cull.on && p.hit.prop === 'sun') p.update(100, t - this.period);
     active.sort((m, n) => m.age - n.age);
+    // 动态彩色 3D PointLight 照墙（plan.hitLight = true 时激活）
+    for (let i = 0; i < this.hitLights.length; i++) {
+      const pl = this.hitLights[i];
+      const e = this.useHitLight ? active[i] : null;
+      if (e && e.age < 0.75) {
+        const pulse = Math.exp(-e.age * 6.2);
+        const h = e.p.hit;
+        pl.color.copy(e.p.color);
+        pl.position.set(h.cx, h.cy, ZB + 0.55);
+        pl.intensity = pulse * (this.isDark ? 6.5 : 3.2) * (0.75 + 0.45 * h.acc);
+      } else {
+        pl.intensity = 0;
+      }
+    }
     this.glows.forEach((g, i) => {
       const e = active[i];
       const k = e ? GLOW_WEIGHT[PROPS[e.p.hit.prop].kind] * (0.6 + 0.6 * e.p.hit.acc) * (e.age < 0.15 ? 1 : Math.exp(-(e.age - 0.15) / 0.3)) : 0;
@@ -739,7 +830,35 @@ export class Stage {
     const fade = meta.loop ? 1 : Math.min(smooth(0, meta.fadeIn || 0.001, t - lv.T0), 1 - smooth(lv.T1 - (meta.fadeOut || 0.001), lv.T1, t));
     this.renderer.toneMappingExposure = this.noFade ? 1 : fade;
     this.renderer.render(this.scene, cam);
-    if (this.lines.length && !this.noLyrics) this.renderLyrics(t, this.noFade ? 1 : fade);
+
+    // 导演诗意特效层 + 逐句歌词 HUD 层
+    const loopEnv = lp ? smooth(lv.T0, lv.T0 + 1.0, t) * (1 - smooth(lp.tLeave, lp.tRest, t)) : 1;
+    let drawHud = false;
+    if (this.fxQuad && this.directorFx) {
+      if (this.directorFx.hasActive(t, loopEnv)) {
+        const projectToScreen = (wx, wy, wz = ZB) => {
+          this.tmpProj.set(wx, wy, wz).project(cam);
+          return [(this.tmpProj.x * 0.5 + 0.5) * this.W, (-this.tmpProj.y * 0.5 + 0.5) * this.H];
+        };
+        this.directorFx.draw(this.fxCtx, this.W, this.H, t, loopEnv, lv, [cx, cy], projectToScreen);
+        this.fxTex.needsUpdate = true;
+        this.fxQuad.visible = true;
+        drawHud = true;
+      } else {
+        this.fxQuad.visible = false;
+      }
+    }
+    let hasLyric = false;
+    if (this.lines.length && !this.noLyrics) {
+      hasLyric = this.updateLyrics(t, this.noFade ? 1 : fade);
+    }
+    if (drawHud || hasLyric) {
+      const r = this.renderer;
+      r.autoClear = false;
+      r.clearDepth();
+      r.render(this.hud, this.hudCam);
+      r.autoClear = true;
+    }
   }
 
   // 这一刻的天气：每层氛围粒子的浓度和颜色、风力（贴纸道具晃多少）、雨势（溅水花）、闪电亮度。
@@ -874,13 +993,13 @@ export class Stage {
     this.lineCache.delete(i);
   }
 
-  renderLyrics(t, fade) {
+  updateLyrics(t, fade) {
     const ls = this.lines;
     let lo = -1, hi = ls.length - 1;
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ls[m].show <= t) lo = m; else hi = m - 1; }
     const cur = lo >= 0 && t < ls[lo].hide ? lo : -1;
     for (const k of [...this.lineCache.keys()]) if (k !== cur) this.dropLine(k);
-    if (cur < 0) return;
+    if (cur < 0) return false;
     const ln = ls[cur], line = this.lineCache.get(cur) || this.buildLine(cur);
     const a = smooth(ln.show, ln.show + 0.16, t) * (1 - smooth(ln.hide - 0.14, ln.hide, t)) * fade;
     const slide = (1 - smooth(ln.show, ln.show + 0.22, t)) * -0.012 * this.H;
@@ -892,10 +1011,6 @@ export class Stage {
       c.m.scale.setScalar(line.k * (1 + pop));
       c.m.position.y = c.y + slide + pop * 0.035 * this.H * 0.5;
     }
-    const r = this.renderer;
-    r.autoClear = false;
-    r.clearDepth();
-    r.render(this.hud, this.hudCam);
-    r.autoClear = true;
+    return true;
   }
 }

@@ -20,7 +20,12 @@ export function build(proj, quiet = false) {
   const manifest = stickerManifest(ROOT, proj, plan, (m) => console.warn('提醒：' + m));
   const lj = join(proj, 'work/lyrics.json');
   const lyrics = existsSync(lj) ? JSON.parse(readFileSync(lj, 'utf8')) : null;
-  const lv = buildLevel(plan, beats, manifest, lyrics && lyrics.lines ? lyrics : null, pics);
+  const dj = join(proj, 'work/director.json');
+  const director = existsSync(dj) ? JSON.parse(readFileSync(dj, 'utf8')) : null;
+  const ovj = join(proj, 'work/hit_overrides.json');
+  if (existsSync(ovj)) plan.hitOverrides = JSON.parse(readFileSync(ovj, 'utf8'));
+  const lv = buildLevel(plan, beats, manifest, lyrics && lyrics.lines ? lyrics : null, pics, director);
+  lv.meta.hasCustomFx = existsSync(join(proj, 'custom_fx.js'));
   writeFileSync(join(proj, 'work/level.json'), serialize(lv));
   if (!quiet) {
     const gaps = lv.hits.slice(1).map((h, i) => h.t - lv.hits[i].t).sort((a, b) => a - b);

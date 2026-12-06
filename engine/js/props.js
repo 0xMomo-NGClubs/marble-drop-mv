@@ -1057,17 +1057,87 @@ const DEFAULT_PALETTE = {
   mic: ['#ff6b6b', '#4dabf7', '#ffd43b', '#b197fc'],
 };
 
+const SHARED_MATS = new Set(Object.values(M));
+const CLOUD_SUNNY = new THREE.Color('#ffe05c');
+const REST_TINT_LIGHT = new THREE.Color('#f0ece6');
+
+const AWAKEN_SCALE = {
+  flower: [0.80, 1.12],
+  cloud: [0.88, 1.10],
+  mushroom: [0.86, 1.10],
+  star: [0.85, 1.12],
+  sun: [0.86, 1.11],
+  moon: [0.86, 1.10],
+  heart: [0.88, 1.09],
+  lantern: [0.88, 1.10],
+  planet: [0.88, 1.09],
+  snowflake: [0.86, 1.10],
+  default: [0.92, 1.05],
+};
+
 // 同一段落里可以混用几种道具；调色板里的颜色按道具各取各的（太阳永远是暖色之类的交给 plan 决定）
-export function makeProp(h, palette) {
+export function makeProp(h, palette, opts = {}) {
   const group = new THREE.Group();
   const theta = Math.atan2(-h.nx, h.ny);
   group.position.set(h.x, h.y, ZB);
   group.rotation.z = theta;
   const pal = PROPS[h.prop].pic ? ['#ffffff'] : (palette && palette.length ? palette : DEFAULT_PALETTE[h.prop]);
   const color = new THREE.Color(pal[Math.floor(h.r1 * pal.length) % pal.length]);
-  const update = (BUILD[h.prop] || pic)(h, group, color, theta);
-  update(100, 0);
-  return { group, hit: h, color, update, dirty: false, live: false };
+  const rawUpdate = (BUILD[h.prop] || pic)(h, group, color, theta);
+  const awaken = !!opts.awaken;
+  const dark = !!opts.dark;
+
+  if (!awaken) {
+    rawUpdate(100, 0);
+    return { group, hit: h, color, update: rawUpdate, dirty: false, live: false, awaken: false };
+  }
+
+  // 永久觉醒模式：收集本道具独有的材质（跳过金属杆等共享材质），记录未碰休眠态与撞后永久点亮态
+  const morphs = [];
+  const seen = new Set();
+  group.traverse((obj) => {
+    const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
+    for (const mat of mats) {
+      if (!mat || seen.has(mat) || SHARED_MATS.has(mat) || !mat.isMeshStandardMaterial) continue;
+      seen.add(mat);
+      const hitColor = h.prop === 'cloud' ? CLOUD_SUNNY.clone() : mat.color.clone();
+      const restColor = h.prop === 'cloud'
+        ? new THREE.Color('#f3f7fc')
+        : (dark ? hitColor.clone().multiplyScalar(0.56) : hitColor.clone().lerp(REST_TINT_LIGHT, 0.45));
+      if (mat.emissive && mat.emissive.r === 0 && mat.emissive.g === 0 && mat.emissive.b === 0) {
+        mat.emissive.copy(hitColor);
+      } else if (h.prop === 'cloud' && mat.emissive) {
+        mat.emissive.copy(CLOUD_SUNNY);
+      }
+      morphs.push({ mat, restColor, hitColor, baseEmissive: mat.emissiveIntensity || 0 });
+    }
+  });
+  const [sRest, sAwake] = AWAKEN_SCALE[h.prop] || AWAKEN_SCALE.default;
+  const awakeGlow = dark ? 0.34 : 0.22;
+  const displayColor = h.prop === 'cloud' ? CLOUD_SUNNY.clone() : color;
+
+  const update = (age, t = 0) => {
+    if (age < 0) {
+      rawUpdate(100, t);
+      group.scale.setScalar(sRest);
+      for (const m of morphs) {
+        m.mat.color.copy(m.restColor);
+        m.mat.emissiveIntensity = m.baseEmissive;
+      }
+      return;
+    }
+    rawUpdate(age, t);
+    const u = Math.max(0, Math.min(1, age / 0.18));
+    const ease = u * u * (3 - 2 * u);
+    group.scale.setScalar(sRest + (sAwake - sRest) * ease);
+    for (const m of morphs) {
+      m.mat.color.copy(m.restColor).lerp(m.hitColor, ease);
+      const floor = m.baseEmissive + ease * awakeGlow;
+      if (m.mat.emissiveIntensity < floor) m.mat.emissiveIntensity = floor;
+    }
+  };
+  update(-1, 0);
+  return { group, hit: h, color: displayColor, update, dirty: false, live: false, awaken: true };
 }
 
 // 收尾的小碗

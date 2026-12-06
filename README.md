@@ -90,6 +90,12 @@ python3 scripts/make.py 爱在西元前.mp3 --title 爱在西元前 --artist 周
 | `--no-lyrics` | 纯音乐 / 不要歌词：全部踩拍点 |
 | `--lrc 歌词.lrc` | 用自己的歌词（必须带时间轴，形如 `[01:23.45]歌词`） |
 | `--separate` | 装并使用人声分离模型，人声卡点更准（见下方「可选升级」） |
+| `--align ctc` | 开源 `torchaudio MMS_FA` CTC 强制逐字对齐（复用 `--separate` 环境，无逐字歌词也能 ±10ms 精准对齐） |
+| `--click` | 合成多音色听觉验拍音频 `work/click_check.wav`，渲染前听耳朵就能核对卡点 |
+| `--cover 封面.jpg` | 从专辑封面提取 OKLCH 护眼安全配色（纯 numpy+Pillow，零新增依赖） |
+| `--mode dark` | 丝绒暗黑夜色模式（自适应浅色描边歌词与点光源光照），默认 `pastel` 浅色纸墙 |
+| `--hit-style awaken` | 道具受击**永久觉醒状态**（云变暖黄、花绽放、常亮微光）+ `--hit-light` 动态彩色 3D 点光源照墙 |
+| `--director` | 自动生成歌词意象诗意特效 `work/director.json`（飞鸟/玫瑰/钢琴波浪/月光/黑胶/烛火 + 逐字爆发），支持 `<工程目录>/custom_fx.js` 插件 |
 | `--seed 2` | 换一套道具轮换和另一面墙 |
 | `--themes love,night` | 只在这几个主题里配道具和贴纸 |
 | `--stop shots` | 只出 24 张抽帧图 `work/shots/sheet.jpg`，先看效果再渲染 |
@@ -105,11 +111,13 @@ python3 scripts/make.py 爱在西元前.mp3 --title 爱在西元前 --artist 周
 
 字段说明和所有可用名字见 [SKILL.md](SKILL.md)。
 
-### 浏览器里预览
+### 浏览器里预览与交互式卡点校准
 
 ```bash
-node scripts/render.mjs serve 小球坠落_爱在西元前    # 打开 http://127.0.0.1:8765/ 跟着音乐看
+node scripts/render.mjs serve 小球坠落_爱在西元前    # 打开 http://127.0.0.1:8765/
 ```
+
+内置 **交互式波形与单字卡点校准工作台**：支持 `0.5x / 0.75x / 1.0x` 变速播放、一键切换多音色 Click 验拍音轨、全局相位偏移滑条、在音频波形上直接左右拖拽单字/拍点竖线，点「保存微调并重建关卡」即刻生效。
 
 ## 素材库
 
@@ -145,6 +153,7 @@ python3 scripts/make.py 爱在西元前.mp3 --title 爱在西元前 --artist 周
 - 第一次运行会在 `~/.local/share/ball-drop-video/venv` 建一个单独的 Python 环境，装 `torch 2.6.0 + demucs 4.0.1`（约 500 MB），再下载 htdemucs 模型（约 80 MB），不会动你系统里的 Python 包。想换位置：设环境变量 `BALL_VENV=<目录>`。
 - 需要 **Python 3.10–3.12**（torch 的要求）。N 卡用 CUDA，苹果芯片用 MPS，其他用 CPU（一首歌一两分钟到几分钟）。Windows / Linux 没有 N 卡时会自动装纯 CPU 版 torch。
 - 装失败多半是网络或 Python 版本问题；去掉 `--separate` 照样能做。
+- **进阶：开源 CTC 强制逐字对齐（`--align ctc`）**：复用同一个 `BALL_VENV` 里的 `torchaudio`（仅额外安装纯 Python 的 `pypinyin`），基于 `torchaudio.pipelines.MMS_FA` + 元音起音吸附实现 ±10 ms 级强制逐字对齐。即使网上没有逐字歌词（只有逐行 LRC），也能免费获得精准人声卡点；搭配 `--click` 生成 `work/click_check.wav` 即可听觉验收。
 
 ### ② EdgeSpeak 语音识别：搜不到歌词时自己做一份
 
