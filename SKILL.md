@@ -155,8 +155,10 @@ python3 $S/add_icons.py 拼图.png --theme breakfast --zh 早餐 \
 
 ```bash
 python3 $S/new_project.py <音乐> --title <歌名> --artist <歌手> --dir <工程目录>   # 建工程 + 分析节拍
-python3 $S/lyrics.py <工程目录> [--separate] [--lrc 文件] [--refetch]              # 歌词 + 人声卡点 → work/lyrics.json
-python3 $S/auto_plan.py <工程目录> [--themes …] [--seed N]                          # 自动分段 → plan.json
+python3 $S/lyrics.py <工程目录> [--separate] [--align onset|ctc] [--lrc 文件] [--refetch]  # 歌词 + 人声卡点 → work/lyrics.json
+python3 $S/auto_plan.py <工程目录> [--themes …] [--seed N] [--cover 封面] [--mode pastel|dark] [--hit-style flash|awaken] [--hit-light]
+python3 $S/direct_scenes.py <工程目录>              # 可选：按歌词自动生成导演诗意特效 → work/director.json
+python3 $S/click_track.py <工程目录>                # 可选：多音色听觉验拍音频 → work/click_check.wav
 node $S/render.mjs shots <工程目录>                 # 抽 24 帧 → work/shots/sheet.jpg；指定时刻：shots <工程目录> 30.5,88
 node $S/render.mjs loop <工程目录>                  # 循环自检
 node $S/render.mjs video <工程目录> --jobs 4        # 成片；试渲一小段：--from 84 --to 92 --out work/test.mp4
@@ -164,7 +166,7 @@ node $S/render.mjs cover <工程目录>                 # 封面 = 第一帧 →
 node $S/render.mjs serve <工程目录>                 # 浏览器里跟着音乐预览 http://127.0.0.1:8765/
 ```
 
-`plan.json` 还认这些整首歌的设置（都可以不写）：`"lead": 2.2` 音乐响起前的导入秒数；`"vocal": false` 不跟人声、全部踩拍点；`"lyricMode": "none"` 不显示歌词；`"cta": false` 不写点赞关注；`"offset": 0.02` 球整体晚一点碰；`"camera": { "lazy": 2.0 }` 球贴边时调小。
+`plan.json` 还认这些整首歌的设置（都可以不写）：`"lead": 2.2` 音乐响起前的导入秒数；`"vocal": false` 不跟人声、全部踩拍点；`"lyricMode": "none"` 不显示歌词；`"cta": false` 不写点赞关注；`"offset": 0.02` 球整体晚一点碰；`"camera": { "lazy": 2.0 }` 球贴边时调小；`"themeMode": "dark"` 丝绒暗黑夜色模式；`"hitStyle": "awaken"` 道具撞后永久觉醒点亮；`"hitLight": true` 开启碰撞动态彩色 3D `PointLight` 照墙。工程目录下放入 `work/director.json`（内置 `flock_flyby` / `rose_bloom_scatter` / `piano_wave` / `moonlight_spotlight` / `vinyl_crackle` / `candle_flicker` / `lightning_flash` 与 `lyric_bursts`）或导出 `renderCustomFX` 的 `custom_fx.js` 可叠加单曲专属导演特效。
 
 ## 维护图库和引擎（给会写代码的人）
 

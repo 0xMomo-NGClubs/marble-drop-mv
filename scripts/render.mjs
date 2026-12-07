@@ -46,6 +46,45 @@ async function launch() {
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4' };
 const server = http.createServer((req, res) => {
   let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  // serve 模式本地工作台 API：保存波形微调并重建关卡 / 按需生成听觉验拍音轨
+  if (mode === 'serve' && req.method === 'POST' && path === '/api/save-overrides') {
+    let body = '';
+    req.on('data', chunk => { body += chunk; });
+    req.on('end', () => {
+      try {
+        const data = JSON.parse(body || '{}');
+        if (typeof data.offset === 'number' && Number.isFinite(data.offset)) {
+          const pp = join(PROJ, 'plan.json');
+          const curPlan = JSON.parse(readFileSync(pp, 'utf8'));
+          curPlan.offset = Math.round(data.offset * 1000) / 1000;
+          writeFileSync(pp, JSON.stringify(curPlan, null, 1));
+        }
+        if (Array.isArray(data.edits)) {
+          writeFileSync(join(PROJ, 'work/hit_overrides.json'), JSON.stringify({ edits: data.edits }, null, 2));
+        }
+        const lv = build(PROJ, true);
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, hits: lv.hits.length }));
+      } catch (e) {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
+      }
+    });
+    return;
+  }
+  if (mode === 'serve' && req.method === 'POST' && path === '/api/gen-click') {
+    try {
+      const py = process.env.BALL_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+      const r = spawnSync(py, [join(ROOT, 'scripts/click_track.py'), PROJ], { encoding: 'utf8' });
+      if (r.status !== 0) throw new Error((r.stderr || r.stdout || 'click_track.py failed').trim());
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, url: 'p/work/click_check.wav' }));
+    } catch (e) {
+      res.writeHead(500, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
+    }
+    return;
+  }
   const root = path.startsWith('/p/') ? PROJ : path.startsWith('/lib/') ? join(ROOT, 'assets') : ENGINE;
   if (path.startsWith('/p/')) path = path.slice(2);
   else if (path.startsWith('/lib/')) path = path.slice(4);

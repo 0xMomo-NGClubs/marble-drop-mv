@@ -3,27 +3,103 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>小球坠落</title>
+<title>小球坠落 · 交互预览与卡点校准台</title>
 <link rel="icon" href="data:,">
 <style>
   /* 随技能带的手写体（站酷快乐体，OFL 协议）：没有翩翩体 / 娃娃体的系统（Windows、Linux）用它写墙上的字 */
   @font-face { font-family: "BallHand"; src: url("lib/fonts/ZCOOLKuaiLe-Regular.ttf") format("truetype"); font-display: block; }
-  html, body { margin: 0; height: 100%; background: #1b1b1d; overflow: hidden; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; }
-  #wrap { position: relative; margin: 0 auto; }
-  body.capture #wrap { margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #141210; color: #f2ece4; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  body { display: flex; flex-direction: column; }
+  body.capture { display: block; background: #1b1b1d; }
+  body.capture .sidebar, body.capture .timeline-bar, body.capture #hud, body.capture #go { display: none !important; }
+  body.capture .main-row { display: block; height: auto; }
+  body.capture .stage-pane { display: block; padding: 0; }
+  body.capture #wrap { margin: 0; border-radius: 0; box-shadow: none; }
+
+  .main-row { flex: 1; display: flex; min-height: 0; }
+  .stage-pane { flex: 1; display: flex; align-items: center; justify-content: center; padding: 12px; min-width: 0; position: relative; }
+  #wrap { position: relative; border-radius: 14px; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.55); }
   canvas { display: block; }
-  #hud { position: fixed; left: 0; right: 0; bottom: 14px; text-align: center; color: #fff; font-size: 14px; text-shadow: 0 1px 3px #000; pointer-events: none; }
-  #go { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 22px; background: rgba(0,0,0,.35); cursor: pointer; }
-  body.capture #hud, body.capture #go { display: none; }
+  #hud { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; color: #fff; font-size: 13px; text-shadow: 0 1px 3px #000; pointer-events: none; }
+  #go { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 20px; font-weight: 600; background: rgba(0,0,0,.38); cursor: pointer; z-index: 5; }
+
+  .sidebar { width: 300px; background: #1e1b18; border-left: 1px solid #302b26; padding: 14px; display: flex; flex-direction: column; gap: 11px; overflow-y: auto; }
+  .sidebar h1 { margin: 0; font-size: 15px; font-weight: 700; color: #fff6ea; }
+  .meta { font-size: 12px; color: #aba095; line-height: 1.55; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .btn { padding: 7px 11px; border-radius: 8px; border: none; background: #f2a540; color: #1a1410; font-weight: 700; cursor: pointer; font-size: 12px; }
+  .btn:hover { filter: brightness(1.06); }
+  .btn.secondary { background: #332d27; color: #f2ece4; }
+  .btn.active { background: #4dabf7; color: #111; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  label { font-size: 12px; color: #c5b9ad; display: block; margin-bottom: 4px; }
+  input[type="range"] { width: 100%; accent-color: #f2a540; }
+  .status { font-size: 11px; color: #8ce99a; min-height: 16px; }
+  .pill { display: inline-block; padding: 2px 7px; border-radius: 999px; background: #2c2620; font-size: 11px; color: #f2a540; margin: 2px 3px 0 0; }
+
+  .timeline-bar { height: 158px; background: #191613; border-top: 1px solid #302b26; display: flex; flex-direction: column; padding: 7px 14px; gap: 5px; }
+  .timeline-header { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #b8ada2; }
+  .legend { display: flex; gap: 10px; font-size: 11px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+  .wave-wrap { flex: 1; position: relative; overflow-x: auto; overflow-y: hidden; background: #110f0d; border: 1px solid #2c2620; border-radius: 9px; }
+  #waveCanvas { display: block; height: 100%; cursor: crosshair; }
 </style>
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
 </script>
 </head>
 <body>
-<div id="wrap"><canvas id="stage"></canvas></div>
-<div id="hud"></div>
-<div id="go">点一下开始播放</div>
+<div class="main-row">
+  <div class="stage-pane">
+    <div id="wrap">
+      <canvas id="stage"></canvas>
+      <div id="go">点一下开始播放</div>
+    </div>
+    <div id="hud"></div>
+  </div>
+  <aside class="sidebar">
+    <h1 id="title">小球坠落预览</h1>
+    <div class="meta" id="meta">正在加载 3D 场景…</div>
+    <div class="row">
+      <button class="btn" id="playBtn">播放 / 暂停 (Space)</button>
+      <button class="btn secondary" id="clickBtn">Click 验拍: 关</button>
+    </div>
+    <div class="row">
+      <button class="btn secondary" data-rate="0.5">0.5x 慢放</button>
+      <button class="btn secondary" data-rate="0.75">0.75x</button>
+      <button class="btn secondary active" data-rate="1.0">1.0x 原速</button>
+    </div>
+    <div>
+      <label>进度：<span id="timeLabel">0.00s</span></label>
+      <input id="scrubber" type="range" min="0" max="60" step="0.01" value="0">
+    </div>
+    <div>
+      <label>全局卡点相位偏移：<span id="offsetLabel">0ms</span></label>
+      <input id="offsetSlider" type="range" min="-80" max="80" step="2" value="0">
+    </div>
+    <div class="row">
+      <button class="btn" id="saveBtn">保存微调并重建关卡</button>
+      <button class="btn secondary" id="resetBtn">清空单点拖拽</button>
+    </div>
+    <div class="status" id="status"></div>
+    <div class="meta" id="badges"></div>
+    <div class="meta">提示：在下方波形条上点击可跳转，直接左右拖拽任意红/黄/蓝竖线可微调单个碰撞点，点「保存微调并重建关卡」即刻生效。</div>
+  </aside>
+</div>
+<div class="timeline-bar">
+  <div class="timeline-header">
+    <span>音频波形与单字卡点校准台（左右滚动查看全曲）</span>
+    <div class="legend">
+      <span><i class="dot" style="background:#f67b64"></i>人声字卡点</span>
+      <span><i class="dot" style="background:#6fa9fb"></i>重拍/鼓点</span>
+      <span><i class="dot" style="background:#f2a540"></i>常规拍点</span>
+    </div>
+  </div>
+  <div class="wave-wrap" id="waveWrap">
+    <canvas id="waveCanvas" height="114"></canvas>
+  </div>
+</div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

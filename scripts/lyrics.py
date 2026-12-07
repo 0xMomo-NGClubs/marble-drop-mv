@@ -359,6 +359,7 @@ def main():
     ap.add_argument('--id', default='', help='指定 lrclib 的歌词 id')
     ap.add_argument('--text-source', default='', choices=['', 'lrclib', 'kg', 'ne'], help='墙上的歌词用哪个来源')
     ap.add_argument('--separate', action='store_true', help='用 Demucs 分离人声（第一次下载约 500 MB），人声卡点更准')
+    ap.add_argument('--align', default='onset', choices=['onset', 'ctc'], help='人声逐字对齐：onset = 起音吸附（默认）；ctc = 开源 torchaudio MMS_FA 强制对齐（自动启用 --separate）')
     ap.add_argument('--no-word', action='store_true', help='不用逐字歌词')
     ap.add_argument('--no-version', action='store_true', help='不做版本对齐，照歌词自带的时间')
     ap.add_argument('--keep-traditional', action='store_true')
@@ -402,7 +403,8 @@ def main():
 
     # 2. 人声信号：有干净人声就用，没有就从整首歌里粗提
     voc = work / 'vocals.wav'
-    if a.separate and not voc.exists():
+    want_separate = a.separate or a.align == 'ctc'
+    if want_separate and not voc.exists():
         r = subprocess.run([sys.executable, str(HERE / 'vocals.py'), str(proj)])
         if r.returncode or not voc.exists():
             print('人声分离没装成功（看上面的报错），先用不分离的默认模式继续')
@@ -602,19 +604,88 @@ def main():
             u['e'] = us[k + 1]['s'] if k + 1 < len(us) else max(u['s'] + 0.3, min(ln['end'], u['s'] + 2.0))
     if n_spread:
         print(f'  {n_spread} 句没有逐字歌词，按句子里的人声起音分配每个字的位置（准头差一截）')
-    # 6. 人声起音：每个字在“开口之后 0–0.2 s”里找元音起点
+    # 6. 人声起音 / CTC 强制对齐
     cands = onset_cands
-    for ln in lines:
-        refine(ln['units'], cands)
-    n_fix = consensus(lines, cands, beats['beats'])
+    align_mode = 'onset'
+    ctc_meta = None
+    if a.align == 'ctc' and clean:
+        ctc_in = []
+        for idx_ln, ln in enumerate(lines):
+            us = ln['units']
+            w0 = max(0.0, min(ln['lrc'], us[0]['s']) - 0.08)
+            w1 = min(dur, max(ln['end'], us[-1]['e']) + 0.12)
+            # 防止窗口侵入下一句太多导致对齐串句
+            if idx_ln + 1 < len(lines):
+                nxt_start = min(lines[idx_ln + 1]['lrc'], lines[idx_ln + 1]['units'][0]['s'])
+                w1 = min(w1, max(w0 + 0.4, nxt_start + 0.15))
+            ctc_in.append({
+                'index': idx_ln,
+                'text': ln['text'],
+                'win_start': round(w0, 3),
+                'win_end': round(w1, 3),
+                'units': [{'c': u['c']} for u in us],
+            })
+        ctc_in_path = work / 'ctc_input.json'
+        ctc_out_path = work / 'ctc_aligned.json'
+        ctc_in_path.write_text(json.dumps(ctc_in, ensure_ascii=False, indent=1), encoding='utf-8')
+        r_ctc = subprocess.run([
+            sys.executable, str(HERE / 'ctc_align.py'), str(proj),
+            '--lines', str(ctc_in_path), '--out', str(ctc_out_path),
+        ])
+        if r_ctc.returncode == 0 and ctc_out_path.exists():
+            ctc_data = json.loads(ctc_out_path.read_text(encoding='utf-8'))
+            by_idx = {item['index']: item['units'] for item in ctc_data.get('lines', [])}
+            aligned_lines_ok = 0
+            for idx_ln, ln in enumerate(lines):
+                us = ln['units']
+                res_u = by_idx.get(idx_ln, [])
+                if len(res_u) == len(us) and sum(x is not None for x in res_u) >= max(1, int(0.5 * len(us))):
+                    known = [(k, x['t']) for k, x in enumerate(res_u) if x is not None]
+                    for k, u in enumerate(us):
+                        item = res_u[k]
+                        if item is not None:
+                            u['t'] = float(item['t'])
+                            u['v'] = float(max(0.35, item.get('v', 0.55)))
+                            u['ctc'] = True
+                            u['ctc_score'] = float(item.get('score', 0.0))
+                        else:
+                            lo = [q for q in known if q[0] < k]
+                            hi = [q for q in known if q[0] > k]
+                            if lo and hi:
+                                u['t'] = lo[-1][1] + (hi[0][1] - lo[-1][1]) * (k - lo[-1][0]) / (hi[0][0] - lo[-1][0])
+                            elif lo:
+                                u['t'] = lo[-1][1] + 0.22 * (k - lo[-1][0])
+                            else:
+                                u['t'] = hi[0][1] - 0.22 * (hi[0][0] - k)
+                            u['v'] = 0.35
+                            u['est'] = True
+                    aligned_lines_ok += 1
+                else:
+                    refine(us, cands)
+            align_mode = 'ctc'
+            ctc_meta = {
+                'engine': ctc_data.get('engine', 'torchaudio.MMS_FA'),
+                'aligned_chars': ctc_data.get('aligned_chars', 0),
+                'total_chars': ctc_data.get('total_chars', 0),
+                'avg_score': ctc_data.get('avg_score', 0.0),
+                'aligned_lines': aligned_lines_ok,
+            }
+        else:
+            print('  CTC 强制对齐失败，回退到默认起音吸附模式')
+            for ln in lines:
+                refine(ln['units'], cands)
+    else:
+        for ln in lines:
+            refine(ln['units'], cands)
+    n_fix = 0 if align_mode == 'ctc' else consensus(lines, cands, beats['beats'])
     lags = [u['t'] - u['s'] for u in allu if 't' in u]
     lag = float(np.median(lags)) if lags else 0.05
     g16 = np.array([g['t'] for g in beats['grid']])
     for ln in lines:
         us = ln['units']
         for u in us:
-            u['snap'] = 't' in u and not u.get('est')
-            if u.get('est'):       # 照着另一遍的位置估的：算格点上的
+            u['snap'] = ('t' in u and not u.get('est')) or bool(u.get('ctc'))
+            if u.get('est') and 't' in u:       # 照着另一遍或 CTC 邻字的位置估的
                 u['grid'] = True
             elif not u['snap']:      # 没找到起音（连着唱、被盖住）：按典型延迟估，离十六分音符格点近就落到格点上
                 t = u['s'] + lag
@@ -642,7 +713,8 @@ def main():
     n_units = sum(len(l['units']) for l in lines)
     n_snap = sum(1 for l in lines for u in l['units'] if u.get('snap'))
     out = {
-        'song': song, 'artist': artist, 'source': source, 'word_source': word_source, 'version': version, 'mode': 'clean' if clean else 'mix',
+        'song': song, 'artist': artist, 'source': source, 'word_source': word_source, 'version': version,
+        'mode': 'clean' if clean else 'mix', 'align': align_mode, **({'ctc': ctc_meta} if ctc_meta else {}),
         'lines': [{'t0': round(l['t0'], 3), 't1': round(l['t1'], 3), 'text': l['text'],
                    'units': [{'c': u['c'], 't': round(u['t'], 3), 't1': round(u['t1'], 3), 'snap': bool(u.get('snap')), **({'gap': True} if u.get('gap') else {})} for u in l['units']]} for l in lines],
         # 人声卡点：每个字一个 [元音起点, 强度, 1]。找到了人声起音的都算；没找到的只有估出来正好落在十六分音符格点上才算

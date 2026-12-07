@@ -172,9 +172,12 @@ export function selectHits(plan, beats, lyrics) {
   const minGap = plan.minGap ?? 0.19;
   ev = filled.sort((a, b) => a.t - b.t).filter((e, i, arr) => i === 0 || e.t - arr[i - 1].t > minGap);
   if (lyrics && lyrics.onsets && plan.vocal !== false) {
-    const vmin = plan.vocalMin ?? 0.25, voff = plan.vocalOffset ?? 0.015, hold = plan.vocalHold ?? 0.95, guard = plan.vocalGuard ?? 0.27;
+    const isCtc = lyrics.align === 'ctc';
+    const vmin = plan.vocalMin ?? 0.25;
+    const voff = plan.vocalOffset ?? (isCtc ? 0 : 0.015);
+    const hold = plan.vocalHold ?? 0.95, guard = plan.vocalGuard ?? 0.27;
     const inWin = (t) => lyrics.windows.some(w => t >= w[0] && t <= w[1]);
-    const vq = plan.vocalQuantize ?? 0.045, G16 = beats.grid.map(g => g.t);
+    const vq = plan.vocalQuantize ?? (isCtc ? 0 : 0.045), G16 = beats.grid.map(g => g.t);
     // 够强的人声起音都算；弱一点的（被长音盖住的快嘴段落）只要歌词里有字落在它上面也算
     const cand = lyrics.onsets.filter(([t, v, w]) => (v >= vmin || (w && v >= vmin * 0.45)) && inWin(t) && t >= start - 0.03 && t <= end + 0.03)
       .map(([t, v, w]) => {
@@ -214,6 +217,22 @@ export function selectHits(plan, beats, lyrics) {
     if (!first) continue;
     const gap = (secs[k].railBeats ?? railBeats) * beat;
     ev = ev.filter(e => !(e.t < first.t - 0.01 && e.t > first.t - gap + 0.06));
+  }
+  // 波形校准工作台手工拖拽过的单点时间覆盖（work/hit_overrides.json）
+  const ov = plan.hitOverrides;
+  if (ov && Array.isArray(ov.edits) && ov.edits.length) {
+    for (const ed of ov.edits) {
+      let best = -1, bd = 0.08;
+      for (let i = 0; i < ev.length; i++) {
+        const d = Math.abs(ev[i].t - ed.orig);
+        if (d < bd) { bd = d; best = i; }
+      }
+      if (best >= 0 && Number.isFinite(ed.t)) {
+        ev[best].t = ed.t;
+        ev[best].sec = secAt(ed.t);
+      }
+    }
+    ev.sort((a, b) => a.t - b.t);
   }
   return ev;
 }
@@ -1029,7 +1048,7 @@ function ctaItems(plan, lyrics, ev) {
 
 // ---------------------------------------------------------------- 入口
 
-export function buildLevel(plan, beats, manifest, lyrics, pics) {
+export function buildLevel(plan, beats, manifest, lyrics, pics, director = null) {
   registerPics(pics);
   let ev = selectHits(plan, beats, lyrics);
   if (ev.length < 2) throw new Error('可用的拍点太少，检查 plan.sections 的时间和 beats.json');
@@ -1080,11 +1099,15 @@ export function buildLevel(plan, beats, manifest, lyrics, pics) {
   lv.lyrics = lyrics && mode === 'hud' ? lyrics.lines.map(l => ({
     t0: l.t0, t1: l.t1, text: l.text, units: l.units.map(u => ({ c: u.c, t: u.t, ...(u.gap ? { gap: 1 } : {}) })),
   })) : [];
+  lv.director = director || plan.director || null;
   lv.meta = {
     title: plan.title || '', artist: plan.artist || '', subtitle: plan.subtitle ?? plan.artist ?? '', lyricColor: plan.lyricColor || '', lyricY: plan.lyricY, lyricMode: mode, lead: -lv.T0, duration: beats.duration, bpm: beats.bpm,
     audio: plan.audio || '', ball: plan.ball || {}, font: plan.font || '', loop: !!lv.loop,
     fadeOut: lv.loop ? 0 : plan.fadeOut ?? 1.2, fadeIn: lv.loop ? 0 : plan.fadeIn ?? 0.5,      // 循环片不淡入淡出
     wall: plan.wall || '#e4dcd2', camera: plan.camera || {},
+    themeMode: plan.themeMode || 'pastel',
+    hitStyle: plan.hitStyle || 'flash',
+    hitLight: !!plan.hitLight,
   };
   return lv;
 }

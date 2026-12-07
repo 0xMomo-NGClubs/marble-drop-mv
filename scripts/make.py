@@ -6,6 +6,13 @@
         [--lrc 歌词.lrc]        自己给歌词（要带时间轴），不去搜
         [--no-lyrics]           纯音乐 / 不要歌词：全部踩拍点
         [--separate]            装并使用人声分离模型（约 500 MB），人声卡点更准
+        [--align onset|ctc]     人声逐字对齐方式：onset（默认）/ ctc（开源 torchaudio MMS_FA 强制对齐，自动启用 --separate）
+        [--cover 封面图]        从专辑封面提取 OKLCH 护眼配色覆盖墙色与道具色盘
+        [--mode pastel|dark]    配色模式：pastel 浅色纸墙（默认）/ dark 丝绒暗黑夜色
+        [--hit-style flash|awaken] 道具受击效果：flash 瞬时闪光（默认）/ awaken 永久觉醒点亮
+        [--hit-light]           开启碰撞动态彩色 3D PointLight 照墙
+        [--director]            根据歌词自动生成导演级诗意特效 work/director.json
+        [--click]               生成多音色听觉验拍音频 work/click_check.wav
         [--themes love,night]   只在这几个主题里配道具和贴纸（默认按歌词关键词自动挑）
         [--seed 2]              换一种道具轮换和一面墙
         [--stop plan|shots]     做到这一步就停：plan = 出完分段方案（想手改 plan.json 时用）；shots = 出完抽帧图（先看看再渲染）
@@ -42,6 +49,13 @@ def main():
     ap.add_argument('--lrc', default='')
     ap.add_argument('--no-lyrics', action='store_true')
     ap.add_argument('--separate', action='store_true')
+    ap.add_argument('--align', default='onset', choices=['onset', 'ctc'])
+    ap.add_argument('--cover', default='')
+    ap.add_argument('--mode', default='pastel', choices=['pastel', 'dark'])
+    ap.add_argument('--hit-style', default='flash', choices=['flash', 'awaken'])
+    ap.add_argument('--hit-light', action='store_true')
+    ap.add_argument('--director', action='store_true')
+    ap.add_argument('--click', action='store_true')
     ap.add_argument('--themes', default='')
     ap.add_argument('--seed', type=int, default=0)
     ap.add_argument('--stop', default='', choices=['', 'plan', 'shots'])
@@ -87,7 +101,12 @@ def main():
         print('不要歌词：全部踩拍点')
         notes.append('没有歌词（--no-lyrics），全部踩拍点')
     else:
-        cmd = [py, HERE / 'lyrics.py', proj] + (['--lrc', a.lrc] if a.lrc else []) + (['--separate'] if a.separate else [])
+        cmd = (
+            [py, HERE / 'lyrics.py', proj]
+            + (['--lrc', a.lrc] if a.lrc else [])
+            + (['--separate'] if (a.separate or a.align == 'ctc') else [])
+            + (['--align', a.align] if a.align != 'onset' else [])
+        )
         rc, out = run(cmd)
         if rc:
             warns.append('歌词这一步没成功（' + (out.strip().splitlines() or ['?'])[-1][:120] + '），这支视频是当纯音乐做的：墙上没有歌词，全部踩拍点。'
@@ -96,7 +115,8 @@ def main():
                 lyr_path.unlink()
         else:
             L = json.loads(lyr_path.read_text())
-            notes.append(f'歌词 {len(L["lines"])} 句，来源：{L["source"]}；逐字歌词：{L.get("word_source") or "没有"}')
+            align_desc = f'CTC 强制对齐（{L["ctc"]["engine"]}，平均置信度 {L["ctc"]["avg_score"]:.2f}）' if L.get('align') == 'ctc' and L.get('ctc') else '起音吸附'
+            notes.append(f'歌词 {len(L["lines"])} 句，来源：{L["source"]}；逐字歌词：{L.get("word_source") or "没有"}；对齐：{align_desc}')
             notes.append('版本对齐：' + L['version']['text'])
             if L['version'].get('warn'):
                 warns.append(L['version']['warn'])
@@ -104,9 +124,9 @@ def main():
             if m:
                 notes.append(f'人声卡点自检：重复的歌词两遍的节奏有 {m.group(1)}% 对得上')
                 if int(m.group(1)) < 75:
-                    warns.append(f'人声卡点自检只有 {m.group(1)}%（低于 75%），球碰的位置可能和唱的字对不齐。' + ('' if L.get('mode') == 'clean' else '装人声分离会好很多：加 --separate 重跑'))
-            if not L.get('word_source'):
-                warns.append('没找到逐字歌词（只有一句一句的时间），每个字的位置是按人声起音估的，准头差一截')
+                    warns.append(f'人声卡点自检只有 {m.group(1)}%（低于 75%），球碰的位置可能和唱的字对不齐。' + ('' if L.get('mode') == 'clean' else '装人声分离会好很多：加 --separate 或 --align ctc 重跑'))
+            if not L.get('word_source') and L.get('align') != 'ctc':
+                warns.append('没找到逐字歌词（只有一句一句的时间），每个字的位置是按人声起音估的，准头差一截；可加 --align ctc 使用开源 MMS_FA 强制逐字对齐')
             clean = L.get('mode') == 'clean'
 
     step(4, '分段、配道具和贴纸')
@@ -114,9 +134,22 @@ def main():
     if plan.get('auto', True) is False:
         print('plan.json 是手改过的（"auto": false），照它来')
     else:
-        rc, out = run([py, HERE / 'auto_plan.py', proj] + (['--themes', a.themes] if a.themes else []) + (['--seed', str(a.seed)] if a.seed else []))
+        ap_cmd = (
+            [py, HERE / 'auto_plan.py', proj]
+            + (['--themes', a.themes] if a.themes else [])
+            + (['--seed', str(a.seed)] if a.seed else [])
+            + (['--cover', a.cover] if a.cover else [])
+            + (['--mode', a.mode] if a.mode != 'pastel' else [])
+            + (['--hit-style', a.hit_style] if a.hit_style != 'flash' else [])
+            + (['--hit-light'] if a.hit_light else [])
+        )
+        rc, out = run(ap_cmd)
         if rc:
             sys.exit('自动分段失败（看上面的报错）')
+    if a.director and lyr_path.exists():
+        run([py, HERE / 'direct_scenes.py', proj])
+        if (proj / 'work/director.json').exists():
+            notes.append(f'导演诗意特效：{proj / "work/director.json"}')
     # 换几个 seed，找一面没有穿模的墙
     plan = json.loads((proj / 'plan.json').read_text())
     seed0 = plan.get('seed', 1)
@@ -142,6 +175,10 @@ def main():
     m2 = re.search(r'有 ([\d.]+) s 贴着边', out)
     if m2 and float(m2.group(1)) >= 1:        # 一秒以内的擦边看不出来
         warns.append(f'球有 {m2.group(1)} 秒贴着画面边 / 出画：在 plan.json 里加 "camera": {{ "lazy": 1.8 }} 再跑一次')
+    if a.click:
+        rc_ck, _ = run([py, HERE / 'click_track.py', proj])
+        if rc_ck == 0:
+            notes.append(f'听觉验拍音轨：{proj / "work/click_check.wav"}')
     if a.stop == 'plan':
         print(f'\n停在分段方案。改 {proj / "plan.json"}（改完把 "auto" 改成 false），再跑同一条命令（去掉 --stop）接着做')
         return

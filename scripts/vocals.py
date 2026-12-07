@@ -15,7 +15,7 @@ VENV = Path(os.environ.get('BALL_VENV', '~/.local/share/ball-drop-video/venv')).
 PINS = ['torch==2.6.0', 'torchaudio==2.6.0', 'numpy==2.2.6', 'demucs==4.0.1']
 
 
-def ensure_venv():
+def ensure_venv(extra_pkgs=None):
     py = VENV / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
     if not py.exists():
         print(f'第一次使用：创建 {VENV} 并安装 {" ".join(PINS)}（约 500 MB，要几分钟）…', flush=True)
@@ -28,14 +28,29 @@ def ensure_venv():
         if r.returncode:
             shutil.rmtree(VENV, ignore_errors=True)
             sys.exit('安装失败（看上面 pip 的报错：多半是网络，或者这个 Python 版本没有对应的 torch——换 Python 3.10–3.12 再试）')
+    if extra_pkgs:
+        missing = []
+        for pkg in extra_pkgs:
+            mod = pkg.split('>=')[0].split('==')[0].replace('-', '_')
+            chk = subprocess.run([str(py), '-c', f'import {mod}'], capture_output=True)
+            if chk.returncode != 0:
+                missing.append(pkg)
+        if missing:
+            print(f'在 {VENV} 中安装可选包：{" ".join(missing)}…', flush=True)
+            subprocess.run([str(py), '-m', 'pip', 'install', '-q', *missing], check=True)
     return py
 
 
 def main():
     proj = Path(sys.argv[1]).resolve()
-    if Path(sys.prefix).resolve() != VENV.resolve():
-        py = ensure_venv()
-        sys.exit(subprocess.run([str(py), __file__, str(proj)]).returncode)
+    try:
+        import torch  # noqa: F401
+        from demucs.pretrained import get_model  # noqa: F401
+    except ImportError:
+        if Path(sys.prefix).resolve() != VENV.resolve():
+            py = ensure_venv()
+            sys.exit(subprocess.run([str(py), __file__, str(proj)]).returncode)
+        raise
 
     import numpy as np, torch
     from demucs.pretrained import get_model
